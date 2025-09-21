@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Rivet AEG Control</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background: #0f172a; color: #e2e8f0; }
+        h1 { color: #38bdf8; }
+        section { margin-bottom: 24px; padding: 16px; background: rgba(15,23,42,0.8); border-radius: 8px; }
+        label { display: block; margin: 8px 0 4px; }
+        input, button { padding: 8px; border-radius: 4px; border: none; }
+        input { width: 100%; margin-bottom: 8px; }
+        button { margin-right: 8px; background: #38bdf8; color: #0f172a; cursor: pointer; }
+        button.danger { background: #ef4444; color: #fff; }
+        table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+        th, td { padding: 8px; border-bottom: 1px solid rgba(226,232,240,0.2); text-align: left; }
+        .status { font-size: 18px; }
+        .inline { display: inline-block; margin-right: 12px; }
+    </style>
+</head>
+<body>
+<h1>Rivet AEG Control</h1>
+<section>
+    <div class="status">Текущее состояние: <span id="state">—</span></div>
+    <div>Ток: <span id="current">0</span> дА, Напряжение: <span id="voltage">0</span> дВ</div>
+    <div>Скорость: <span id="speed">0</span> RPM, Температура: <span id="temp">0</span> °C</div>
+    <div>HOME: <span id="home">0</span>, REW: <span id="rew">0</span></div>
+    <button id="refresh">Обновить</button>
+    <button id="download-log">Скачать CSV лог</button>
+</section>
+<section>
+    <h2>Управление</h2>
+    <button id="start-forward">Старт вперёд</button>
+    <button id="start-reverse">Старт реверс</button>
+    <button id="stop" class="danger">Стоп</button>
+    <button id="calibrate">Калибровка</button>
+</section>
+<section>
+    <h2>Параметры</h2>
+    <form id="config-form">
+        <div class="inline">
+            <label>Максимальная скорость (RPM)</label>
+            <input type="number" name="max_speed_rpm" required>
+        </div>
+        <div class="inline">
+            <label>Целевая скорость (RPM)</label>
+            <input type="number" name="target_speed_rpm" required>
+        </div>
+        <div class="inline">
+            <label>Разгон (RPM/с)</label>
+            <input type="number" name="acceleration_ramp_rpm_s" required>
+        </div>
+        <div class="inline">
+            <label>Торможение (RPM/с)</label>
+            <input type="number" name="deceleration_ramp_rpm_s" required>
+        </div>
+        <div class="inline">
+            <label>Порог нагрузки (дА)</label>
+            <input type="number" name="load_current_threshold_dA" required>
+        </div>
+        <div class="inline">
+            <label>Порог отрыва (дА)</label>
+            <input type="number" name="drop_current_threshold_dA" required>
+        </div>
+        <div class="inline">
+            <label>Задержка отрыва (мс)</label>
+            <input type="number" name="drop_detection_delay_ms" required>
+        </div>
+        <div class="inline">
+            <label>Задержка реверса (мс)</label>
+            <input type="number" name="reverse_delay_ms" required>
+        </div>
+        <div class="inline">
+            <label>Таймаут остановки (мс)</label>
+            <input type="number" name="forced_stop_timeout_ms" required>
+        </div>
+        <div class="inline">
+            <label>Напряжение макс (дВ)</label>
+            <input type="number" name="max_voltage_dV" required>
+        </div>
+        <div class="inline">
+            <label>Напряжение мин (дВ)</label>
+            <input type="number" name="min_voltage_dV" required>
+        </div>
+        <div class="inline">
+            <label>Температура макс (дС)</label>
+            <input type="number" name="max_temperature_dC" required>
+        </div>
+        <div class="inline">
+            <label>Ток макс (дА)</label>
+            <input type="number" name="max_current_dA" required>
+        </div>
+        <div class="inline">
+            <label>Дератинг старт (дА)</label>
+            <input type="number" name="derate_start_current_dA" required>
+        </div>
+        <div class="inline">
+            <label>Дератинг окончание (дА)</label>
+            <input type="number" name="derate_end_current_dA" required>
+        </div>
+        <div class="inline">
+            <label>Размер лога</label>
+            <input type="number" name="log_capacity" required>
+        </div>
+        <div class="inline">
+            <label>Логирование</label>
+            <select name="log_enabled">
+                <option value="true">Включено</option>
+                <option value="false">Выключено</option>
+            </select>
+        </div>
+        <div>
+            <button type="submit">Сохранить</button>
+        </div>
+    </form>
+</section>
+<script>
+    async function fetchJSON(url, options = {}) {
+        const response = await fetch(url, options);
+        if (!response.ok) {
+            throw new Error('HTTP ' + response.status);
+        }
+        return await response.json();
+    }
+
+    async function loadState() {
+        try {
+            const data = await fetchJSON('/api/state');
+            document.getElementById('state').textContent = data.state;
+            if (data.telemetry) {
+                document.getElementById('current').textContent = data.telemetry.current_dA;
+                document.getElementById('voltage').textContent = data.telemetry.voltage_dV;
+                document.getElementById('speed').textContent = data.telemetry.speed_rpm;
+                document.getElementById('temp').textContent = (data.telemetry.temperature_dC / 10).toFixed(1);
+                document.getElementById('home').textContent = data.telemetry.home;
+                document.getElementById('rew').textContent = data.telemetry.rew;
+            }
+        } catch (err) {
+            console.error(err);
+        }
+    }
+
+    async function loadConfig() {
+        try {
+            const cfg = await fetchJSON('/api/config');
+            const form = document.getElementById('config-form');
+            for (const [key, value] of Object.entries(cfg)) {
+                if (form.elements[key]) {
+                    if (form.elements[key].tagName === 'SELECT') {
+                        form.elements[key].value = value ? 'true' : 'false';
+                    } else {
+                        form.elements[key].value = value;
+                    }
+                }
+            }
+        } catch (err) {
+            console.error(err);
+        }
+    }
+
+    async function sendCommand(command) {
+        try {
+            await fetchJSON('/api/control', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ command })
+            });
+            await loadState();
+        } catch (err) {
+            alert('Ошибка команды: ' + err.message);
+        }
+    }
+
+    document.getElementById('refresh').addEventListener('click', loadState);
+    document.getElementById('download-log').addEventListener('click', () => window.location = '/api/log');
+    document.getElementById('start-forward').addEventListener('click', () => sendCommand('start_forward'));
+    document.getElementById('start-reverse').addEventListener('click', () => sendCommand('start_reverse'));
+    document.getElementById('stop').addEventListener('click', () => sendCommand('stop'));
+    document.getElementById('calibrate').addEventListener('click', () => sendCommand('calibrate'));
+
+    document.getElementById('config-form').addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const form = ev.target;
+        const payload = {};
+        for (const element of form.elements) {
+            if (!element.name) continue;
+            payload[element.name] = element.tagName === 'SELECT' ? (element.value === 'true') : Number(element.value);
+        }
+        try {
+            await fetchJSON('/api/config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            alert('Параметры сохранены');
+        } catch (err) {
+            alert('Ошибка сохранения: ' + err.message);
+        }
+    });
+
+    loadConfig();
+    loadState();
+    setInterval(loadState, 2000);
+</script>
+</body>
+</html>
